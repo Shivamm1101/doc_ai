@@ -3,23 +3,27 @@
 # =========================
 FROM python:3.11-slim
 
-# Avoid interactive prompts
+# Avoid interactive prompts and Python bytecode
 ENV PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1
+    PYTHONDONTWRITEBYTECODE=1 \
+    DJANGO_SETTINGS_MODULE=backend.settings \
+    CHROMA_DISK_PATH=/chroma
 
-# Install system packages
+# =========================
+# 2. Install system dependencies
+# =========================
 RUN apt-get update && apt-get install -y \
     build-essential \
     libpq-dev \
     curl \
-    && apt-get clean
+    && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # =========================
-# 2. Set Work Directory
+# 3. Set work directory
 # =========================
 WORKDIR /app
 
-# Copy requirement files
+# Copy only requirements first for caching
 COPY requirements.txt /app/
 
 # Install Python dependencies
@@ -29,28 +33,22 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY . /app/
 
 # =========================
-# 3. Django Environment
+# 4. Collect static files
 # =========================
-ENV DJANGO_SETTINGS_MODULE=backend.settings
-
-# Collect static files
 RUN python manage.py collectstatic --noinput || true
 
 # =========================
-# 4. Expose Port
+# 5. Create Chroma storage directory
+# =========================
+RUN mkdir -p /chroma
+
+# =========================
+# 6. Expose Django port
 # =========================
 EXPOSE 8000
 
 # =========================
-# 5. Prefect + Chroma
-# Chroma will write to /chroma which will be backed by Render Disk
+# 7. Start Command (Gunicorn)
 # =========================
-ENV CHROMA_DISK_PATH=/chroma
-
-# Create directory for chroma storage
-RUN mkdir -p /chroma
-
-# =========================
-# 6. Start Command (Gunicorn + Prefect)
-# =========================
-CMD gunicorn backend.wsgi:application --bind 0.0.0.0:8000 --timeout 200
+# Using JSON array syntax for proper signal handling
+CMD ["gunicorn", "backend.wsgi:application", "--bind", "0.0.0.0:8000", "--timeout", "200", "--workers", "3", "--threads", "2"]
