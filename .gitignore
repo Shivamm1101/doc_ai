@@ -8,6 +8,7 @@ __pycache__/
 .env
 .env.*
 *.sqlite3
+.pytest_cache
 
 # Django stuff
 staticfiles/
